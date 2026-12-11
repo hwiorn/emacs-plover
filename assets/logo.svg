@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="emacs-plover logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B62C8"/>
+      <stop offset="55%" stop-color="#6B47A8"/>
+      <stop offset="100%" stop-color="#3E2A6E"/>
+    </linearGradient>
+    <linearGradient id="wingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D6E8FF"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#61AFEF"/>
+      <stop offset="100%" stop-color="#56B6C2"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1A1033" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded emblem background -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bgGrad)"/>
+  <rect x="18" y="18" width="220" height="220" rx="46" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+
+  <!-- Subtle Emacs-inspired orbital arc -->
+  <path d="M 48 164 A 88 88 0 0 1 196 58" fill="none" stroke="url(#accentGrad)" stroke-width="5" stroke-linecap="round" stroke-opacity="0.45"/>
+
+  <!-- Stylized Plover bird in flight -->
+  <g filter="url(#softShadow)">
+    <!-- Back wing -->
+    <path d="M 118 112 C 102 74, 72 52, 46 54 C 66 78, 84 98, 96 122 Z" fill="#C7D7F5"/>
+    <!-- Body & tail -->
+    <path d="M 52 146 C 84 134, 118 114, 152 104 C 170 98, 188 100, 198 110 C 186 118, 174 124, 156 132 C 128 144, 92 152, 52 146 Z" fill="url(#wingGrad)"/>
+    <!-- Front swept wing -->
+    <path d="M 112 122 C 122 86, 152 54, 194 46 C 174 74, 156 100, 138 124 Z" fill="#FFFFFF"/>
+    <!-- Beak -->
+    <path d="M 194 106 L 214 108 L 196 115 Z" fill="#E5C07B"/>
+    <!-- Eye -->
+    <circle cx="182" cy="107" r="3" fill="#3E2A6E"/>
+  </g>
+
+  <!-- Minimalist Steno Keycaps (S T N) -->
+  <g transform="translate(46, 172)">
+    <rect x="0" y="0" width="46" height="40" rx="9" fill="#231942" fill-opacity="0.88" stroke="#89C4F4" stroke-opacity="0.65" stroke-width="2"/>
+    <text x="23" y="27" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#FFFFFF">S</text>
+
+    <rect x="58" y="0" width="46" height="40" rx="9" fill="url(#accentGrad)" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2"/>
+    <text x="81" y="27" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#1B1433">*</text>
+
+    <rect x="116" y="0" width="46" height="40" rx="9" fill="#231942" fill-opacity="0.88" stroke="#89C4F4" stroke-opacity="0.65" stroke-width="2"/>
+    <text x="139" y="27" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#FFFFFF">T</text>
+  </g>
+</svg>
