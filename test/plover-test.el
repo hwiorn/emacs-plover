@@ -239,14 +239,17 @@
                                      ('plover-dict-remove-entry
                                       (plover-dict-remove-entry "PH-G" "english-stenotype"))
                                      ('plover-dict-add-file
-                                      (plover-dict-add-file ext-file "english-stenotype" 96))))))
+                                      (plover-dict-add-file ext-file "english-stenotype" 96))
+                                     ('plover-dict-download-official
+                                      nil)))))
                         (plover-dict-manage-add-entry)
                         (should (equal (plover-dict-lookup "PH-G") "managed"))
                         (plover-dict-manage-edit-entry)
                         (should (equal (plover-dict-lookup "PH-G") "managed-v2"))
                         (plover-dict-manage-remove-entry)
                         (should-not (plover-dict-lookup "PH-G"))
-                        (plover-dict-manage-load-file)))
+                        (plover-dict-manage-load-file)
+                        (plover-dict-manage-download)))
                     (kill-buffer "*Plover Dictionaries*")))
               (when (file-exists-p ext-file)
                 (delete-file ext-file))))
@@ -576,6 +579,46 @@
           (should-not (plover-dict-lookup "PHROF"))
           (should (equal (plover-dict-lookup "PHROFS") "Plover-edited")))
       (delete-directory plover-user-dictionary-directory t))))
+
+(ert-deftest plover-test-dict-download-and-persistence ()
+  "Official and URL dictionary downloader validates JSON, persists, and auto-loads."
+  (let* ((tmp-root (make-temp-file "plover-dl-" t))
+         (plover-user-dictionary-directory tmp-root)
+         (plover-downloaded-dictionary-directory (expand-file-name "downloaded" tmp-root))
+         (plover-user-dictionaries (make-hash-table :test 'equal))
+         (plover-current-layout-name "english-stenotype"))
+    (unwind-protect
+        (progn
+          ;; Mock url-copy-file to write valid Plover JSON
+          (cl-letf (((symbol-function 'url-copy-file)
+                     (lambda (url dest &rest _)
+                       (with-temp-file dest
+                         (if (string-match-p "invalid" url)
+                             (insert "{not valid json")
+                           (insert "{\"STKPW-R\": \"downloaded-word\", \"KAT\": \"dl-cat\"}\n"))))))
+            ;; Download official catalog entry
+            (let ((dicts (plover-dict-download-official "english-main")))
+              (should (= (length dicts) 1))
+              (should (equal (plover-dict-lookup "STKPW-R") "downloaded-word"))
+              ;; Downloaded dict overrides built-in starter dict (priority 50 > 10)
+              (should (equal (plover-dict-lookup "KAT") "dl-cat"))
+              ;; User dict (priority 100) still overrides downloaded dict (priority 50)
+              (plover-dict-add "KAT" "my-cat" "english-stenotype" t)
+              (should (equal (plover-dict-lookup "KAT") "my-cat")))
+            ;; Invalid JSON fails cleanly and removes temp file
+            (should-error (plover-dict-download-url "https://example.com/invalid.json"
+                                                    "english-stenotype" "bad"))
+            (should-not (file-exists-p
+                         (expand-file-name "english-stenotype/bad.json.tmp"
+                                           plover-downloaded-dictionary-directory)))
+            ;; Unknown catalog ID raises user-error
+            (should-error (plover-dict-download-official "unknown-id") :type 'user-error)
+            ;; Simulate restart: clear memory registry & reload from disk
+            (clrhash plover-user-dictionaries)
+            (let ((reloaded (plover-dict-load-downloaded "english-stenotype")))
+              (should (= (length reloaded) 1))
+              (should (equal (plover-dict-lookup "STKPW-R") "downloaded-word")))))
+      (delete-directory tmp-root t))))
 
 (ert-deftest plover-test-performance-bounded-history ()
   "1000 consecutive strokes stay fast and keep history strictly bounded."

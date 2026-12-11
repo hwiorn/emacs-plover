@@ -7,8 +7,8 @@
 [![Emacs](https://img.shields.io/badge/Emacs-28.1%2B-7F5AB6?logo=gnuemacs&logoColor=white)](https://www.gnu.org/software/emacs/)
 [![Pure Elisp](https://img.shields.io/badge/Engine-Pure%20Emacs%20Lisp-blue)](https://github.com/hwiorn/emacs-plover)
 [![Layouts](https://img.shields.io/badge/Steno%20Layouts-12%20Multilingual-brightgreen)](https://plover.wiki/index.php/Steno_layouts_and_supported_languages)
-[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-22%2F22%20Passing-success)](test/plover-test.el)
-[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(114%2F114)-brightgreen)](scripts/run_coverage.sh)
+[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-23%2F23%20Passing-success)](test/plover-test.el)
+[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(118%2F118)-brightgreen)](scripts/run_coverage.sh)
 
 **Lingue:** [English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | **Italiano** | [Nederlands](README.nl.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md)
 

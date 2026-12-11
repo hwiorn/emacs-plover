@@ -7,8 +7,8 @@
 [![Emacs](https://img.shields.io/badge/Emacs-28.1%2B-7F5AB6?logo=gnuemacs&logoColor=white)](https://www.gnu.org/software/emacs/)
 [![Pure Elisp](https://img.shields.io/badge/Engine-Pure%20Emacs%20Lisp-blue)](https://github.com/hwiorn/emacs-plover)
 [![Layouts](https://img.shields.io/badge/Steno%20Layouts-12%20Multilingual-brightgreen)](https://plover.wiki/index.php/Steno_layouts_and_supported_languages)
-[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-22%2F22%20Passing-success)](test/plover-test.el)
-[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(114%2F114)-brightgreen)](scripts/run_coverage.sh)
+[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-23%2F23%20Passing-success)](test/plover-test.el)
+[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(118%2F118)-brightgreen)](scripts/run_coverage.sh)
 [![Dictionaries](https://img.shields.io/badge/Bundled%20Dicts-12%20JSON%20Files-orange)](dicts/)
 
 **Languages:** **English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Nederlands](README.nl.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md)
@@ -36,12 +36,12 @@ A pure Emacs Lisp implementation of [Plover](https://github.com/opensteno/plover
   - Modeled on [Plover Wiki: Steno layouts and supported languages](https://plover.wiki/index.php/Steno_layouts_and_supported_languages), covering English, Korean (Stenotype & CAS with live Hangul syllable composition), Japanese (Kana), Chinese (Yawei), French (LaSalle), German (Regenpfeifer), Spanish, Italian (Melani), Dutch, Russian (Trillo), and Vietnamese.
   - Register custom layouts with `plover-register-layout` and switch interactively with `M-x plover-set-layout`.
 - **Bundled Multilingual Plover JSON Dictionaries & Conflict-Aware Editor**
-  - Ships 12 standalone Plover-compatible JSON dictionaries in `dicts/*.json`, lazily parsed and cached in O(1).
+  - Ships 12 lightweight starter Plover JSON dictionaries in `dicts/*.json` (lazily cached in O(1)), plus **one-click official/community dictionary downloading** (`M-x plover-dict-download-official` fetches official Plover `main.json` ~147k entries & `commands.json`; `M-x plover-dict-download-url` fetches any Plover `.json` URL and auto-loads on restart).
   - Layered priority dictionary stack with automatic **conflict detection and warnings** on add/edit (`plover-dict-check-conflicts`, `plover-dict-show-conflicts`).
   - Interactive dictionary stack manager (`M-x plover-dict-manage`), full-stack search (`M-x plover-dict-search`), in-place & rename editing (`M-x plover-dict-edit`), and tabulated entry editor (`plover-dict-entries-mode`).
 - **Performance & Verification**
   - O(1) key-index and QWERTY hash caches on each steno system, bounded translation history, and bounded paper tape (1,000 consecutive strokes in ~0.03s).
-  - End-to-end multilingual QWERTY-to-sentence tester (`M-x plover-tester-run-all`, `M-x plover-tester-interactive`), built-in dictionary integrity validator, and **100% ERT function coverage** (22 tests, 114/114 functions).
+  - End-to-end multilingual QWERTY-to-sentence tester (`M-x plover-tester-run-all`, `M-x plover-tester-interactive`), built-in dictionary integrity validator, and **100% ERT function coverage** (23 tests, 118/118 functions).
 
 ---
 
@@ -77,8 +77,10 @@ A pure Emacs Lisp implementation of [Plover](https://github.com/opensteno/plover
 | `M-x plover-dict-reverse-lookup` | Find all strokes producing a given translation |
 | `M-x plover-dict-search` | Substring search across strokes and translations in all active dictionaries |
 | `M-x plover-dict-show-conflicts` | Display all stroke collisions across enabled dictionaries |
-| `M-x plover-dict-add-file` | Load an external Plover `.json` dictionary with custom priority |
-| `M-x plover-dict-manage` | Open dictionary stack manager (`RET` edit entries, `e` edit, `c` conflicts, `/` search, `+`/`-` priority, `a`/`d`/`l`/`t`/`s`/`g`) |
+| `M-x plover-dict-download-official` | Download & activate official Plover dictionaries (`main.json` ~147k entries, `commands.json`) |
+| `M-x plover-dict-download-url` | Download, validate, and activate any Plover `.json` dictionary from a URL |
+| `M-x plover-dict-add-file` | Load a local Plover `.json` dictionary with custom priority |
+| `M-x plover-dict-manage` | Open dictionary stack manager (`RET` edit entries, `D` download official, `e` edit, `c` conflicts, `/` search, `+`/`-` priority, `a`/`d`/`l`/`t`/`s`/`g`) |
 | `M-x plover-tester-run-all` | Run end-to-end QWERTY-to-sentence verification across all 12 layouts |
 | `M-x plover-tester-interactive` | Interactive practice & verification buffer for any layout (`C-c C-c` to check) |
 
@@ -139,10 +141,10 @@ Arpeggiate key:                     [ Space ]
 ## Testing & Verification
 
 ```bash
-# 1. Run ERT test suite (22 tests)
+# 1. Run ERT test suite (23 tests)
 ./scripts/run_tests.sh
 
-# 2. Run ERT suite + per-file function coverage report (114/114 = 100.0%)
+# 2. Run ERT suite + per-file function coverage report (118/118 = 100.0%)
 ./scripts/run_coverage.sh
 
 # 3. Run batch QWERTY-to-sentence verification for all 12 languages

@@ -16,6 +16,7 @@
 (require 'cl-lib)
 (require 'json)
 (require 'tabulated-list)
+(require 'url)
 
 (defgroup plover-dict nil
   "Dictionary management for emacs-plover."
@@ -34,6 +35,27 @@
   "Directory where emacs-plover stores per-layout user JSON dictionaries."
   :type 'directory
   :group 'plover-dict)
+
+(defcustom plover-downloaded-dictionary-directory
+  (expand-file-name "downloaded" plover-user-dictionary-directory)
+  "Directory where downloaded official/community Plover JSON dictionaries live."
+  :type 'directory
+  :group 'plover-dict)
+
+(defconst plover-dict-official-catalog
+  '(("english-main"
+     :layout "english-stenotype"
+     :filename "plover-main.json"
+     :priority 50
+     :url "https://raw.githubusercontent.com/opensteno/plover/main/plover/assets/main.json"
+     :description "Official Plover English main.json (~147k entries)")
+    ("english-commands"
+     :layout "english-stenotype"
+     :filename "plover-commands.json"
+     :priority 55
+     :url "https://raw.githubusercontent.com/opensteno/plover/main/plover/assets/commands.json"
+     :description "Official Plover commands.json (37 control commands)"))
+  "Curated catalog of downloadable official Plover JSON dictionaries.")
 
 (cl-defstruct plover-dict
   "A single Plover steno dictionary."
@@ -501,6 +523,91 @@ checking. Returns plist (:edited t :conflicts CONFLICTS)."
           (message "Plover [%s]: removed %s" lname stroke))
       (message "Plover [%s]: %s not found in user dictionary" lname stroke))))
 
+(defun plover-dict-load-downloaded (layout-name)
+  "Load any previously downloaded JSON dictionaries for LAYOUT-NAME."
+  (let* ((dir (expand-file-name layout-name plover-downloaded-dictionary-directory))
+         (loaded nil))
+    (when (file-directory-p dir)
+      (dolist (file (sort (directory-files dir t "\\.json\\'") #'string<))
+        (let* ((dname (file-name-base file))
+               (existing (cl-find dname (gethash layout-name plover-user-dictionaries)
+                                  :key #'plover-dict-name :test #'equal)))
+          (unless existing
+            (let ((dict (plover-dict-load-file file :name dname :priority 50 :readonly t)))
+              (plover-dict-register-for-layout layout-name dict)
+              (push dict loaded))))))
+    (nreverse loaded)))
+
+(defun plover-dict-download-url (url &optional layout-name name priority)
+  "Download a Plover JSON dictionary from URL and register it for LAYOUT-NAME.
+Validates JSON integrity before activating. Returns the loaded `plover-dict'."
+  (interactive
+   (list (read-string "Plover JSON dictionary URL: ")
+         nil
+         (read-string "Local dictionary name (e.g. lapwing): ")
+         (read-number "Priority (default 50, below user dict 100): " 50)))
+  (let* ((lname (or layout-name
+                    (and (boundp 'plover-current-layout-name) plover-current-layout-name)
+                    "english-stenotype"))
+         (dname (if (and name (not (string-empty-p name)))
+                    name
+                  (file-name-base (replace-regexp-in-string "\\?.*\\'" "" url))))
+         (fname (if (string-suffix-p ".json" dname) dname (concat dname ".json")))
+         (dir (expand-file-name lname plover-downloaded-dictionary-directory))
+         (target (expand-file-name fname dir))
+         (tmp (concat target ".tmp")))
+    (make-directory dir t)
+    (unwind-protect
+        (progn
+          (url-copy-file url tmp t)
+          ;; Validate JSON by loading into a plover-dict
+          (let ((dict (plover-dict-load-file tmp
+                                             :name (file-name-base fname)
+                                             :priority (or priority 50)
+                                             :readonly t)))
+            (rename-file tmp target t)
+            (setf (plover-dict-path dict) target)
+            (plover-dict-register-for-layout lname dict)
+            (when (fboundp 'plover-refresh-active-session)
+              (plover-refresh-active-session))
+            (message "Plover [%s]: downloaded %s (%d entries) -> %s"
+                     lname (plover-dict-name dict) (plover-dict-count dict) target)
+            dict))
+      (when (file-exists-p tmp)
+        (delete-file tmp)))))
+
+(defun plover-dict-download-official (catalog-id)
+  "Download and register an official Plover dictionary by CATALOG-ID.
+Pass \"all\" to download all entries in `plover-dict-official-catalog'."
+  (interactive
+   (let* ((choices (append
+                    (list (cons "all — Download all official dictionaries" "all"))
+                    (mapcar (lambda (entry)
+                              (cons (format "%s — %s"
+                                            (car entry)
+                                            (plist-get (cdr entry) :description))
+                                    (car entry)))
+                            plover-dict-official-catalog)))
+          (picked (completing-read "Download official Plover dictionary: "
+                                   choices nil t)))
+     (list (cdr (assoc picked choices)))))
+  (let ((targets (if (equal catalog-id "all")
+                     plover-dict-official-catalog
+                   (let ((found (assoc catalog-id plover-dict-official-catalog)))
+                     (unless found
+                       (user-error "Unknown catalog ID: %s" catalog-id))
+                     (list found))))
+        (loaded nil))
+    (dolist (item targets)
+      (let* ((meta (cdr item))
+             (dict (plover-dict-download-url
+                    (plist-get meta :url)
+                    (plist-get meta :layout)
+                    (plist-get meta :filename)
+                    (plist-get meta :priority))))
+        (push dict loaded)))
+    (nreverse loaded)))
+
 (defun plover-dict-add-file (file &optional layout-name priority)
   "Load external Plover JSON dictionary FILE and register it for LAYOUT-NAME."
   (interactive
@@ -608,6 +715,7 @@ checking. Returns plist (:edited t :conflicts CONFLICTS)."
     (define-key map (kbd "e") #'plover-dict-manage-edit-entry)
     (define-key map (kbd "d") #'plover-dict-manage-remove-entry)
     (define-key map (kbd "l") #'plover-dict-manage-load-file)
+    (define-key map (kbd "D") #'plover-dict-manage-download)
     (define-key map (kbd "t") #'plover-dict-manage-toggle)
     (define-key map (kbd "s") #'plover-dict-manage-save)
     (define-key map (kbd "+") #'plover-dict-manage-priority-up)
@@ -669,6 +777,12 @@ checking. Returns plist (:edited t :conflicts CONFLICTS)."
   "Load an external Plover JSON dictionary file."
   (interactive)
   (call-interactively #'plover-dict-add-file)
+  (revert-buffer))
+
+(defun plover-dict-manage-download ()
+  "Download an official Plover JSON dictionary from the manager buffer."
+  (interactive)
+  (call-interactively #'plover-dict-download-official)
   (revert-buffer))
 
 (defun plover-dict-manage-toggle ()

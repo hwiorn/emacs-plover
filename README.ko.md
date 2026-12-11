@@ -7,8 +7,8 @@
 [![Emacs](https://img.shields.io/badge/Emacs-28.1%2B-7F5AB6?logo=gnuemacs&logoColor=white)](https://www.gnu.org/software/emacs/)
 [![Pure Elisp](https://img.shields.io/badge/Engine-Pure%20Emacs%20Lisp-blue)](https://github.com/hwiorn/emacs-plover)
 [![Layouts](https://img.shields.io/badge/Steno%20Layouts-12%20Multilingual-brightgreen)](https://plover.wiki/index.php/Steno_layouts_and_supported_languages)
-[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-22%2F22%20Passing-success)](test/plover-test.el)
-[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(114%2F114)-brightgreen)](scripts/run_coverage.sh)
+[![ERT Tests](https://img.shields.io/badge/ERT%20Tests-23%2F23%20Passing-success)](test/plover-test.el)
+[![Coverage](https://img.shields.io/badge/Coverage-100%25%20(118%2F118)-brightgreen)](scripts/run_coverage.sh)
 
 **언어:** [English](README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Nederlands](README.nl.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md)
 
@@ -35,7 +35,9 @@
 - `M-x plover-set-layout` — 레이아웃 전환 (`korean-stenotype`, `korean-cas` 등)
 - `M-x plover-term-mode` — 터미널 버퍼 속기 입력 (`C-\` 또는 `S-SPC`)
 - `M-x plover-tape-mode` — 실시간 Paper Tape 열기
-- `M-x plover-dict-manage` — 사전 스택 관리 (`RET` 항목 편집기, `e` 편집, `c` 충돌 리포트, `/` 검색)
+- `M-x plover-dict-download-official` — 공식 Plover 대용량 사전(`main.json` ~14.7만 항목, `commands.json`) 원클릭 다운로드 및 자동 로드
+- `M-x plover-dict-download-url` — 임의의 Plover `.json` 사전 URL 다운로드 및 활성화
+- `M-x plover-dict-manage` — 사전 스택 관리 (`RET` 항목 편집기, `D` 공식 사전 다운로드, `e` 편집, `c` 충돌 리포트, `/` 검색)
 - `M-x plover-tester-run-all` / `M-x plover-tester-interactive` — 다국어 문장 입력 검증
 
 ![Multilingual Layout Tester Report](assets/multilingual-tester.png)

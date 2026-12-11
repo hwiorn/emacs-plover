@@ -86,6 +86,7 @@
 
 (defun plover-term--ensure-session ()
   "Return or initialize the buffer-local terminal `plover-session'."
+  (plover-dict-load-downloaded plover-current-layout-name)
   (let ((sys (plover-get-layout plover-current-layout-name))
         (extras (plover-dict-get-extra-for-layout plover-current-layout-name)))
     (if (and plover-term--session

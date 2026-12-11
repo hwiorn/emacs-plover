@@ -40,6 +40,7 @@ Useful on non-NKRO laptop keyboards."
 
 (defun plover-ensure-session ()
   "Return the buffer-local `plover-session', refreshing if layout changed."
+  (plover-dict-load-downloaded plover-current-layout-name)
   (let* ((sys (plover-get-layout plover-current-layout-name))
          (extras (plover-dict-get-extra-for-layout plover-current-layout-name)))
     (if (and plover-active-session
