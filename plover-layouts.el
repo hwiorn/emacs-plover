@@ -72,6 +72,8 @@
   (setq plover-current-layout-name name)
   (when (fboundp 'plover-refresh-active-session)
     (plover-refresh-active-session))
+  (when (fboundp 'plover-log)
+    (plover-log "Switched layout to %s" name))
   (message "Plover layout switched to: %s (%s)"
            name (plover-system-description (plover-get-layout name))))
 

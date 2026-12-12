@@ -69,14 +69,15 @@
          (insert text))))))
 
 (defun plover-term--make-overlay ()
-  "Create a preedit overlay suitable for the current terminal backend."
-  (let* ((backend (plover-term--backend))
-         (pt (point))
-         (ov (if (and (plover-term--grid-backend-p backend) (< pt (point-max)))
-                 (make-overlay pt (1+ pt))
-               (make-overlay pt pt))))
-    (setq plover-term--overlay ov)
-    ov))
+  "Create a terminal preedit overlay when `plover-show-preedit-overlay' is on."
+  (when plover-show-preedit-overlay
+    (let* ((backend (plover-term--backend))
+           (pt (point))
+           (ov (if (and (plover-term--grid-backend-p backend) (< pt (point-max)))
+                   (make-overlay pt (1+ pt))
+                 (make-overlay pt pt))))
+      (setq plover-term--overlay ov)
+      ov)))
 
 (defun plover-term--delete-overlay ()
   "Remove active terminal preedit overlay if present."

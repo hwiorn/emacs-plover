@@ -364,14 +364,20 @@
       ;; Deactivate input method cleanly
       (deactivate-input-method)
       (should-not current-input-method)
-      ;; Grid overlay uses 'display property
+      ;; Preedit overlay is OFF by default during normal typing
+      (should-not plover-show-preedit-overlay)
+      ;; Toggle preedit overlay ON -> grid overlay uses 'display property
+      (plover-toggle-preedit-overlay)
+      (should plover-show-preedit-overlay)
       (insert "X")
       (let ((ov (make-overlay (1- (point)) (point))))
         (unwind-protect
             (progn
               (plover-input--update-overlay ov sys '(?w ?r ?n))
               (should (equal (substring-no-properties (overlay-get ov 'display)) "[THE]")))
-          (delete-overlay ov)))))
+          (delete-overlay ov)))
+      (plover-toggle-preedit-overlay)
+      (should-not plover-show-preedit-overlay)))
   ;; Toggle arpeggiate helper
   (let ((orig plover-arpeggiate-mode))
     (plover-toggle-arpeggiate-mode)
@@ -514,21 +520,25 @@
         (should-not plover-suspended)))))
 
 (ert-deftest plover-test-paper-tape-mode ()
-  "plover-tape-mode records aligned steno strokes and clears cleanly."
+  "plover-show-display / plover-toggle-display record live chords, strokes, and logs."
   (save-window-excursion
     (unwind-protect
         (progn
-          (plover-tape-mode 1)
+          (plover-show-display)
           (should plover-tape-enabled)
           (plover-tape-clear)
-          (with-temp-buffer
-            (let ((session (plover-session-create (plover-get-layout "english-stenotype"))))
-              (plover-session-feed-stroke session "THE")
-              (plover-session-feed-stroke session "KAT")))
+          (let ((sys (plover-get-layout "english-stenotype")))
+            (with-temp-buffer
+              (let ((session (plover-session-create sys)))
+                (plover-tape-update-live-chord sys '(?w ?r ?n))
+                (plover-session-feed-stroke session "THE")
+                (plover-session-feed-stroke session "KAT")))
+            (plover-log "Test event %d" 42))
           (with-current-buffer plover-tape-buffer-name
             (let ((content (buffer-string)))
-              (should (string-match-p "THE" content))
-              (should (string-match-p "-> cat" content))))
+              (should (string-match-p "Live Chord: \\[THE\\]" content))
+              (should (string-match-p "-> cat" content))
+              (should (string-match-p "LOG: Test event 42" content))))
           (plover-tape-clear)
           (with-current-buffer plover-tape-buffer-name
             (should (= (buffer-size) 0)))
@@ -539,7 +549,10 @@
                 (dotimes (_ 12)
                   (plover-session-feed-stroke session "THE"))))
             (with-current-buffer plover-tape-buffer-name
-              (should (<= (count-lines (point-min) (point-max)) 7)))))
+              (should (<= (count-lines (point-min) (point-max)) 9))))
+          ;; Toggle display OFF cleanly
+          (plover-toggle-display)
+          (should-not plover-tape-enabled))
       (plover-tape-mode -1)
       (when (get-buffer plover-tape-buffer-name)
         (kill-buffer plover-tape-buffer-name)))))
@@ -581,7 +594,7 @@
       (delete-directory plover-user-dictionary-directory t))))
 
 (ert-deftest plover-test-dict-download-and-persistence ()
-  "Official and URL dictionary downloader validates JSON, persists, and auto-loads."
+  "Asynchronous background dictionary downloader validates JSON, persists, and auto-loads."
   (let* ((tmp-root (make-temp-file "plover-dl-" t))
          (plover-user-dictionary-directory tmp-root)
          (plover-downloaded-dictionary-directory (expand-file-name "downloaded" tmp-root))
@@ -589,28 +602,58 @@
          (plover-current-layout-name "english-stenotype"))
     (unwind-protect
         (progn
-          ;; Mock url-copy-file to write valid Plover JSON
-          (cl-letf (((symbol-function 'url-copy-file)
-                     (lambda (url dest &rest _)
-                       (with-temp-file dest
-                         (if (string-match-p "invalid" url)
-                             (insert "{not valid json")
-                           (insert "{\"STKPW-R\": \"downloaded-word\", \"KAT\": \"dl-cat\"}\n"))))))
-            ;; Download official catalog entry
-            (let ((dicts (plover-dict-download-official "english-main")))
-              (should (= (length dicts) 1))
+          ;; Mock asynchronous url-retrieve with realistic HTTP response buffers
+          (cl-letf (((symbol-function 'url-retrieve)
+                     (lambda (url cb &rest _)
+                       (let ((buf (generate-new-buffer " *mock-http*")))
+                         (with-current-buffer buf
+                           (cond
+                            ((string-match-p "http-err" url)
+                             (funcall cb '(:error (error http 404))))
+                            ((string-match-p "malformed" url)
+                             (insert "no-headers-at-all")
+                             (funcall cb nil))
+                            ((string-match-p "invalid" url)
+                             (insert "HTTP/1.1 200 OK\r\n\r\n{not valid json")
+                             (funcall cb nil))
+                            (t
+                             (insert "HTTP/1.1 200 OK\r\n\r\n{\"STKPW-R\": \"downloaded-word\", \"KAT\": \"dl-cat\"}\n")
+                             (funcall cb nil))))
+                         buf))))
+            ;; Download official catalog entry asynchronously
+            (let ((got-dict nil)
+                  (got-err nil))
+              (plover-dict-download-official
+               "english-main"
+               (lambda (d e) (setq got-dict d got-err e)))
+              (should got-dict)
+              (should-not got-err)
               (should (equal (plover-dict-lookup "STKPW-R") "downloaded-word"))
               ;; Downloaded dict overrides built-in starter dict (priority 50 > 10)
               (should (equal (plover-dict-lookup "KAT") "dl-cat"))
               ;; User dict (priority 100) still overrides downloaded dict (priority 50)
               (plover-dict-add "KAT" "my-cat" "english-stenotype" t)
               (should (equal (plover-dict-lookup "KAT") "my-cat")))
-            ;; Invalid JSON fails cleanly and removes temp file
-            (should-error (plover-dict-download-url "https://example.com/invalid.json"
-                                                    "english-stenotype" "bad"))
-            (should-not (file-exists-p
-                         (expand-file-name "english-stenotype/bad.json.tmp"
-                                           plover-downloaded-dictionary-directory)))
+            ;; Invalid JSON fails cleanly via callback and removes temp file
+            (let ((bad-err nil))
+              (plover-dict-download-url "https://example.com/invalid.json"
+                                        "english-stenotype" "bad" 50
+                                        (lambda (_d e) (setq bad-err e)))
+              (should bad-err)
+              (should-not (file-exists-p
+                           (expand-file-name "english-stenotype/bad.json.tmp"
+                                             plover-downloaded-dictionary-directory))))
+            ;; HTTP error and malformed response handled cleanly via callback
+            (let ((http-err nil)
+                  (mal-err nil))
+              (plover-dict-download-url "https://example.com/http-err.json"
+                                        "english-stenotype" "err1" 50
+                                        (lambda (_d e) (setq http-err e)))
+              (plover-dict-download-url "https://example.com/malformed.json"
+                                        "english-stenotype" "err2" 50
+                                        (lambda (_d e) (setq mal-err e)))
+              (should http-err)
+              (should mal-err))
             ;; Unknown catalog ID raises user-error
             (should-error (plover-dict-download-official "unknown-id") :type 'user-error)
             ;; Simulate restart: clear memory registry & reload from disk

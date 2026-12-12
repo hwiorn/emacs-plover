@@ -303,6 +303,7 @@ Loads from `dicts/<name>.json' when present, otherwise from SYSTEM defaults."
 
 (defvar plover-current-layout-name)
 (declare-function plover-refresh-active-session "plover-input")
+(declare-function plover-log "plover-tape")
 
 (defun plover-dict--effective-stack (layout-name)
   "Return full prioritized dictionary stack for LAYOUT-NAME using cached built-in."
@@ -395,15 +396,19 @@ Returns plist (:stroke-conflicts ((DICT OLD-TRANS) ...)
   (let ((sc (plist-get conflicts :stroke-conflicts))
         (td (plist-get conflicts :translation-duplicates)))
     (when sc
-      (message "Plover CONFLICT WARNING: %s -> '%s' overrides %s"
-               stroke translation
-               (mapconcat (lambda (c) (format "%s ('%s')" (nth 0 c) (nth 1 c)))
-                          sc ", ")))
+      (let ((msg (format "CONFLICT WARNING: %s -> '%s' overrides %s"
+                         stroke translation
+                         (mapconcat (lambda (c) (format "%s ('%s')" (nth 0 c) (nth 1 c)))
+                                    sc ", "))))
+        (message "Plover %s" msg)
+        (when (fboundp 'plover-log) (plover-log "%s" msg))))
     (when (and (null sc) td)
-      (message "Plover NOTE: '%s' already mapped by %s"
-               translation
-               (mapconcat (lambda (c) (format "%s in %s" (nth 1 c) (nth 0 c)))
-                          td ", ")))))
+      (let ((msg (format "NOTE: '%s' already mapped by %s"
+                         translation
+                         (mapconcat (lambda (c) (format "%s in %s" (nth 1 c) (nth 0 c)))
+                                    td ", "))))
+        (message "Plover %s" msg)
+        (when (fboundp 'plover-log) (plover-log "%s" msg))))))
 
 (defun plover-dict-show-conflicts (&optional layout-name)
   "Report all stroke collisions across enabled dictionaries in LAYOUT-NAME.
@@ -538,9 +543,55 @@ checking. Returns plist (:edited t :conflicts CONFLICTS)."
               (push dict loaded))))))
     (nreverse loaded)))
 
-(defun plover-dict-download-url (url &optional layout-name name priority)
-  "Download a Plover JSON dictionary from URL and register it for LAYOUT-NAME.
-Validates JSON integrity before activating. Returns the loaded `plover-dict'."
+(defun plover-dict--finish-download (status url lname target dname priority callback)
+  "Finalize asynchronous `url-retrieve' download in current response buffer.
+STATUS is the `url-retrieve' status plist. Invokes CALLBACK with (DICT ERR)."
+  (let ((resp-buf (current-buffer))
+        (http-err (plist-get status :error))
+        (tmp (concat target ".tmp")))
+    (unwind-protect
+        (if http-err
+            (let ((msg (format "Download failed for %s: %S" url http-err)))
+              (message "Plover [%s]: %s" lname msg)
+              (when (fboundp 'plover-log) (plover-log "%s" msg))
+              (when callback (funcall callback nil http-err)))
+          (goto-char (point-min))
+          (if (not (re-search-forward "\r?\n\r?\n" nil t))
+              (let ((err '(error "Malformed HTTP response")))
+                (message "Plover [%s]: malformed HTTP response from %s" lname url)
+                (when (fboundp 'plover-log)
+                  (plover-log "Download failed (malformed response): %s" url))
+                (when callback (funcall callback nil err)))
+            (let ((coding-system-for-write 'no-conversion))
+              (write-region (point) (point-max) tmp nil 'silent))
+            (condition-case err
+                (let ((dict (plover-dict-load-file tmp
+                                                   :name dname
+                                                   :priority priority
+                                                   :readonly t)))
+                  (rename-file tmp target t)
+                  (setf (plover-dict-path dict) target)
+                  (plover-dict-register-for-layout lname dict)
+                  (when (fboundp 'plover-refresh-active-session)
+                    (plover-refresh-active-session))
+                  (let ((msg (format "Downloaded %s (%d entries) -> %s"
+                                     dname (plover-dict-count dict) target)))
+                    (message "Plover [%s]: %s" lname msg)
+                    (when (fboundp 'plover-log) (plover-log "[%s] %s" lname msg)))
+                  (when callback (funcall callback dict nil)))
+              (error
+               (when (file-exists-p tmp) (delete-file tmp))
+               (let ((msg (format "Invalid JSON from %s: %S" url err)))
+                 (message "Plover [%s]: %s" lname msg)
+                 (when (fboundp 'plover-log) (plover-log "[%s] %s" lname msg)))
+               (when callback (funcall callback nil err))))))
+      (when (buffer-live-p resp-buf)
+        (kill-buffer resp-buf)))))
+
+(defun plover-dict-download-url (url &optional layout-name name priority callback)
+  "Download a Plover JSON dictionary from URL asynchronously in the background.
+Validates JSON integrity before registering for LAYOUT-NAME with PRIORITY.
+Optional CALLBACK is invoked with (DICT ERR) when complete."
   (interactive
    (list (read-string "Plover JSON dictionary URL: ")
          nil
@@ -550,35 +601,26 @@ Validates JSON integrity before activating. Returns the loaded `plover-dict'."
                     (and (boundp 'plover-current-layout-name) plover-current-layout-name)
                     "english-stenotype"))
          (dname (if (and name (not (string-empty-p name)))
-                    name
+                    (file-name-base name)
                   (file-name-base (replace-regexp-in-string "\\?.*\\'" "" url))))
-         (fname (if (string-suffix-p ".json" dname) dname (concat dname ".json")))
+         (fname (concat dname ".json"))
          (dir (expand-file-name lname plover-downloaded-dictionary-directory))
          (target (expand-file-name fname dir))
-         (tmp (concat target ".tmp")))
+         (pri (or priority 50)))
     (make-directory dir t)
-    (unwind-protect
-        (progn
-          (url-copy-file url tmp t)
-          ;; Validate JSON by loading into a plover-dict
-          (let ((dict (plover-dict-load-file tmp
-                                             :name (file-name-base fname)
-                                             :priority (or priority 50)
-                                             :readonly t)))
-            (rename-file tmp target t)
-            (setf (plover-dict-path dict) target)
-            (plover-dict-register-for-layout lname dict)
-            (when (fboundp 'plover-refresh-active-session)
-              (plover-refresh-active-session))
-            (message "Plover [%s]: downloaded %s (%d entries) -> %s"
-                     lname (plover-dict-name dict) (plover-dict-count dict) target)
-            dict))
-      (when (file-exists-p tmp)
-        (delete-file tmp)))))
+    (message "Plover [%s]: downloading %s in background..." lname dname)
+    (when (fboundp 'plover-log)
+      (plover-log "[%s] Background download started: %s (%s)" lname dname url))
+    (url-retrieve
+     url
+     (lambda (status)
+       (plover-dict--finish-download status url lname target dname pri callback))
+     nil t t)))
 
-(defun plover-dict-download-official (catalog-id)
-  "Download and register an official Plover dictionary by CATALOG-ID.
-Pass \"all\" to download all entries in `plover-dict-official-catalog'."
+(defun plover-dict-download-official (catalog-id &optional callback)
+  "Download an official Plover dictionary asynchronously by CATALOG-ID.
+Pass \"all\" to download all entries in `plover-dict-official-catalog'.
+Optional CALLBACK is invoked with (DICT ERR) for each finished download."
   (interactive
    (let* ((choices (append
                     (list (cons "all — Download all official dictionaries" "all"))
@@ -597,16 +639,17 @@ Pass \"all\" to download all entries in `plover-dict-official-catalog'."
                      (unless found
                        (user-error "Unknown catalog ID: %s" catalog-id))
                      (list found))))
-        (loaded nil))
+        (handles nil))
     (dolist (item targets)
       (let* ((meta (cdr item))
-             (dict (plover-dict-download-url
-                    (plist-get meta :url)
-                    (plist-get meta :layout)
-                    (plist-get meta :filename)
-                    (plist-get meta :priority))))
-        (push dict loaded)))
-    (nreverse loaded)))
+             (handle (plover-dict-download-url
+                      (plist-get meta :url)
+                      (plist-get meta :layout)
+                      (plist-get meta :filename)
+                      (plist-get meta :priority)
+                      callback)))
+        (push handle handles)))
+    (nreverse handles)))
 
 (defun plover-dict-add-file (file &optional layout-name priority)
   "Load external Plover JSON dictionary FILE and register it for LAYOUT-NAME."

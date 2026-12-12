@@ -32,6 +32,13 @@ Useful on non-NKRO laptop keyboards."
   :type 'boolean
   :group 'plover-input)
 
+(defcustom plover-show-preedit-overlay nil
+  "When non-nil, show inline `[STROKE]' overlay at point while chording.
+Disabled by default so normal typing stays clean; use `plover-show-display'
+or `plover-toggle-display' to view strokes and logs in `*Plover Tape*'."
+  :type 'boolean
+  :group 'plover-input)
+
 (defvar-local plover-active-session nil
   "Buffer-local active `plover-session'.")
 
@@ -64,6 +71,13 @@ Useful on non-NKRO laptop keyboards."
   (setq plover-arpeggiate-mode (not plover-arpeggiate-mode))
   (message "Plover arpeggiate mode: %s" (if plover-arpeggiate-mode "ON" "OFF")))
 
+(defun plover-toggle-preedit-overlay ()
+  "Toggle inline `[STROKE]' preedit overlay at point during chording."
+  (interactive)
+  (setq plover-show-preedit-overlay (not plover-show-preedit-overlay))
+  (message "Plover inline preedit overlay: %s"
+           (if plover-show-preedit-overlay "ON" "OFF")))
+
 (defun plover-input--evil-passthrough-p ()
   "Return non-nil if Evil is active in a non-inserting state."
   (and (bound-and-true-p evil-local-mode)
@@ -83,8 +97,9 @@ Useful on non-NKRO laptop keyboards."
        (eq (cdr (assoc ch (plover-system-qwerty-keymap sys))) 'arpeggiate)))
 
 (defun plover-input--update-overlay (ov sys chars)
-  "Display live steno chord preview in overlay OV for CHARS in SYS."
-  (when (overlayp ov)
+  "Update live chord display in `*Plover Tape*' and optional inline overlay OV."
+  (plover-tape-update-live-chord sys chars)
+  (when (and plover-show-preedit-overlay (overlayp ov))
     (let* ((stroke (plover-stroke-from-qwerty sys chars))
            (label (propertize (format "[%s]" stroke)
                               'face '(:underline t :weight bold))))
@@ -151,11 +166,14 @@ Returns list of QWERTY character codes."
            (sys (plover-session-system session)))
       (if (not (plover-input--steno-key-p sys key))
           (list key)
-        (let ((ov (make-overlay (point) (point))))
+        (let ((ov (when plover-show-preedit-overlay
+                    (make-overlay (point) (point)))))
           (unwind-protect
               (let ((chord (plover-input--collect-chord sys key ov)))
-                (delete-overlay ov)
-                (setq ov nil)
+                (when (overlayp ov)
+                  (delete-overlay ov)
+                  (setq ov nil))
+                (plover-tape-update-live-chord sys nil)
                 (when chord
                   (plover-session-feed-qwerty session chord))
                 nil)
